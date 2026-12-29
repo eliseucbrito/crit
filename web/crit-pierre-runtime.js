@@ -5,7 +5,13 @@
   function createLoader(options) {
     let generation = 0;
     const pending = new Map();
+    // Paths whose load failed. Hydration asks again on every scroll frame, so
+    // a failing file would hit the server nonstop; it resolves null until a
+    // reload, scope change or forget() clears the set.
+    const failed = new Set();
+    function forget() { failed.clear(); }
     function invalidate() {
+      forget();
       generation++;
       pending.forEach(entry => entry.controller.abort());
       pending.clear();
@@ -13,6 +19,7 @@
     function load(path) {
       const file = options.getFile(path);
       if (!file || !file.lazy) return Promise.resolve(file);
+      if (failed.has(path)) return Promise.resolve(null);
       const existing = pending.get(path);
       if (existing && existing.file === file) return existing.promise;
       if (existing) existing.controller.abort();
@@ -26,6 +33,7 @@
         return file;
       }).catch(error => {
         if (entry.controller.signal.aborted || error.name === 'AbortError') return null;
+        if (entry.generation === generation) failed.add(path);
         throw error;
       }).finally(() => {
         if (pending.get(path) === entry) pending.delete(path);
@@ -33,7 +41,7 @@
       pending.set(path, entry);
       return entry.promise;
     }
-    return { load, invalidate };
+    return { load, invalidate, forget };
   }
 
   function createWorkerController(options) {
