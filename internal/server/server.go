@@ -555,6 +555,9 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) { //nolint
 		// Glob patterns the frontend auto-marks viewed (collapsed) once per launch
 		"auto_viewed_patterns": s.cfg.AutoViewedPatterns,
 
+		// One-click reply buttons; always an array so the frontend can iterate.
+		"quick_replies": append([]QuickReply{}, s.cfg.QuickReplies...),
+
 		// Initial view for files with a Document/Diff toggle (markdown) in
 		// git mode: "document" forces document view, anything else keeps the
 		// historical default (diff in git mode, document in file mode).
