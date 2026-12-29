@@ -409,7 +409,7 @@ func TestGetFileSnapshot_RangeLazy_SubmoduleGitlink(t *testing.T) {
 
 	snap, ok := s.GetFileSnapshot(lazyPath)
 	if !ok {
-		t.Fatalf("GetFileSnapshot failed; loadErr=%v", lazyFile.loadErr)
+		t.Fatal("GetFileSnapshot failed")
 	}
 	content, _ := snap["content"].(string)
 	if content != "" {
