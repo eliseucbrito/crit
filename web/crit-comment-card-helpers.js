@@ -60,11 +60,11 @@
     return Math.abs(hash) % AUTHOR_COLOR_COUNT;
   }
 
-  // authorName — the name shown on a comment or reply. A blank author (the
-  // local reviewer's own entries) falls back to the configured author, then
-  // to "owner", so every entry in a thread carries a name.
-  function authorName(entity, configAuthor) {
-    return (entity && entity.author) || configAuthor || 'owner';
+  // authorName — the name shown on a comment or reply. A blank author is shown
+  // as "owner" so every entry in a thread carries a name. It is not replaced by
+  // the configured author: a blank author may be someone else's older entry.
+  function authorName(entity) {
+    return (entity && entity.author) || 'owner';
   }
 
   // formKeyFor — convention-based form-key for edit/reply/etc. forms keyed by
