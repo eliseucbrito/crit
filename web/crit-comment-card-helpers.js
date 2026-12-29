@@ -60,6 +60,18 @@
     return Math.abs(hash) % AUTHOR_COLOR_COUNT;
   }
 
+  // quickRepliesFor — the config quick_replies rules that apply to a comment:
+  // its author is listed and, for only_unreplied rules, nobody but the comment's
+  // own author has replied yet. Malformed rules are skipped.
+  function quickRepliesFor(comment, rules) {
+    if (!comment || !comment.author || !Array.isArray(rules)) return [];
+    var answered = (comment.replies || []).some(function (r) { return r.author !== comment.author; });
+    return rules.filter(function (rule) {
+      return Array.isArray(rule.authors) && rule.authors.indexOf(comment.author) !== -1 &&
+        !(rule.only_unreplied && answered);
+    });
+  }
+
   // formKeyFor — convention-based form-key for edit/reply/etc. forms keyed by
   // comment id. Used by the shared comment-card / comment-form modules and by
   // live-mode mounts so both controllers produce matching keys.
@@ -115,6 +127,7 @@
     formatTime: formatTime,
     formKeyFor: formKeyFor,
     authorColorIndex: authorColorIndex,
+    quickRepliesFor: quickRepliesFor,
     suggestionOriginalLines: suggestionOriginalLines,
     AUTHOR_COLOR_COUNT: AUTHOR_COLOR_COUNT,
     BTN_CLASS: BTN_CLASS,

@@ -118,3 +118,23 @@ test('suggestionOriginalLines skips file-level and old-side comments', () => {
   assert.equal(helpers.suggestionOriginalLines({ start_line: 0, end_line: 0, anchor: 'x' }, 'x'), undefined);
   assert.equal(helpers.suggestionOriginalLines({ start_line: 1, end_line: 1, side: 'old', anchor: 'x' }, 'x'), undefined);
 });
+
+test('quickRepliesFor matches comments by author', () => {
+  const rules = [{ authors: ['ponytail-bot'], label: 'Approve', reply: 'Accepted', only_unreplied: false }];
+  assert.equal(helpers.quickRepliesFor({ author: 'ponytail-bot', replies: [{ author: 'x' }] }, rules).length, 1);
+  assert.equal(helpers.quickRepliesFor({ author: 'someone' }, rules).length, 0);
+  assert.equal(helpers.quickRepliesFor({ author: '' }, rules).length, 0);
+});
+
+test('quickRepliesFor with only_unreplied hides after a reply from someone else', () => {
+  const rules = [{ authors: ['ponytail-bot'], label: 'Approve', reply: 'Accepted', only_unreplied: true }];
+  assert.equal(helpers.quickRepliesFor({ author: 'ponytail-bot' }, rules).length, 1);
+  assert.equal(helpers.quickRepliesFor({ author: 'ponytail-bot', replies: [] }, rules).length, 1);
+  assert.equal(helpers.quickRepliesFor({ author: 'ponytail-bot', replies: [{ author: 'ponytail-bot' }] }, rules).length, 1);
+  assert.equal(helpers.quickRepliesFor({ author: 'ponytail-bot', replies: [{ author: '', body: 'Accepted' }] }, rules).length, 0);
+});
+
+test('quickRepliesFor tolerates missing or malformed rules', () => {
+  assert.deepEqual(helpers.quickRepliesFor({ author: 'a' }, undefined), []);
+  assert.deepEqual(helpers.quickRepliesFor({ author: 'a' }, [{ label: 'x', reply: 'y' }]), []);
+});
