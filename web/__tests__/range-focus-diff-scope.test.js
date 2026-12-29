@@ -30,7 +30,7 @@ const loadSingleFile = new Function(`
   let ignoreWhitespace = false;
   let defaultMarkdownView = '';
   const session = { mode: 'git' };
-  const window = { crit: { renderers: { forFile: function() { return null; } } } };
+  const window = { crit: { renderers: { forFile: function() { return null; } }, shared: { readDiffResponse: function(r) { return r.json(); } } } };
   function enc(value) { return value; }
   ${extractFunction('initialViewMode')}
   ${extractFunction('fileRendererFor')}

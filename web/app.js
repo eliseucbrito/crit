@@ -813,12 +813,56 @@
     return !!fi.orphaned || (!fi.lazy && index < EAGER_FILE_LIMIT);
   }
 
+  // Metadata-only stand-in for a file whose diff is not loaded yet.
+  function lazyPlaceholder(fi, commentsByPath) {
+    return {
+      path: fi.path,
+      oldPath: fi.old_path || '',
+      status: fi.status,
+      fileType: fi.file_type,
+      lang: fi.lang || '',
+      content: '',
+      previousContent: '',
+      comments: (commentsByPath && commentsByPath[fi.path]) || [],
+      diffHunks: [],
+      lineBlocks: null,
+      previousLineBlocks: null,
+      tocItems: [],
+      collapsed: false,
+      viewMode: initialViewMode(fi.file_type, fi.path),
+      additions: fi.additions || 0,
+      deletions: fi.deletions || 0,
+      lazy: true,
+      generated: !!fi.generated,
+      fileHash: fi.file_hash || '',
+    };
+  }
+
+  // A diff the server could not generate must not become an empty diff (it
+  // would read as "no longer in the diff"): keep the file lazy so opening it
+  // asks again, and tell the user why.
+  function loadEagerOrPlaceholder(fi, scope) {
+    return loadSingleFile(fi, scope).catch(function(err) {
+      if (!err || err.name !== 'DiffLoadError') throw err;
+      showDiffLoadError(fi.path, err);
+      return lazyPlaceholder(fi, null);
+    });
+  }
+
+  // One toast per file until its diff loads, so retries on scroll stay quiet.
+  const diffLoadErrorShown = new Set();
+  function showDiffLoadError(filePath, err) {
+    if (diffLoadErrorShown.has(filePath)) return;
+    diffLoadErrorShown.add(filePath);
+    window.crit.shared.showToast(filePath + ': ' + err.message, { kind: 'error' });
+  }
+
   async function loadAllFileData(fileInfos, scope) {
     const hasLazy = fileInfos.some(function(fi, i) { return !loadsEagerly(fi, i); });
 
     if (!hasLazy) {
       const [loaded, byPath] = await Promise.all([
-        Promise.all(fileInfos.map(function(fi) { return loadSingleFile(fi, scope); })),
+        Promise.all(fileInfos.map(function(fi) { return loadEagerOrPlaceholder(fi, scope); })),
         fetchAllFileComments(),
       ]);
       loaded.forEach(function(f) { setCommentsFrom(f, byPath); });
@@ -840,35 +884,13 @@
     // request, so lazy files' comments count in the header, tree badges and
     // comments panel before their diffs load.
     const [eagerFiles, commentsByPath] = await Promise.all([
-      Promise.all(eager.map(function(fi) { return loadSingleFile(fi, scope); })),
+      Promise.all(eager.map(function(fi) { return loadEagerOrPlaceholder(fi, scope); })),
       fetchAllFileComments(),
     ]);
     eagerFiles.forEach(function(f) { setCommentsFrom(f, commentsByPath); });
 
     // Create lightweight placeholders for lazy files
-    const lazyFiles = lazy.map(function(fi) {
-      return {
-        path: fi.path,
-        oldPath: fi.old_path || '',
-        status: fi.status,
-        fileType: fi.file_type,
-        lang: fi.lang || '',
-        content: '',
-        previousContent: '',
-        comments: (commentsByPath && commentsByPath[fi.path]) || [],
-        diffHunks: [],
-        lineBlocks: null,
-        previousLineBlocks: null,
-        tocItems: [],
-        collapsed: false,
-        viewMode: initialViewMode(fi.file_type, fi.path),
-        additions: fi.additions || 0,
-        deletions: fi.deletions || 0,
-        lazy: true,
-        generated: !!fi.generated,
-        fileHash: fi.file_hash || '',
-      };
-    });
+    const lazyFiles = lazy.map(function(fi) { return lazyPlaceholder(fi, commentsByPath); });
 
     return eagerFiles.concat(lazyFiles);
   }
@@ -947,7 +969,10 @@
     }
     const [fileRes, diffRes] = await Promise.all([
       fetch('/api/file?path=' + enc(fi.path), { signal }).then(function(r) { return r.ok ? r.json() : { content: '' }; }).catch(function() { return { content: '' }; }),
-      fetch(diffUrl, { signal }).then(function(r) { return r.ok ? r.json() : { hunks: [] }; }).catch(function() { return { hunks: [] }; }),
+      fetch(diffUrl, { signal }).then(window.crit.shared.readDiffResponse).catch(function(err) {
+        if (err && err.name === 'DiffLoadError') throw err;
+        return { hunks: [] };
+      }),
     ]);
     if (signal && signal.aborted) return null;
     const content = Object.prototype.hasOwnProperty.call(diffRes, 'content')
@@ -2617,7 +2642,16 @@
       if (file) recheckViewedMark(file);
     },
   });
-  const loadPierreFile = pierreLoader.load;
+  function loadPierreFile(path) {
+    return pierreLoader.load(path).then(function(file) {
+      diffLoadErrorShown.delete(path);
+      return file;
+    }, function(err) {
+      if (!err || err.name !== 'DiffLoadError') throw err;
+      showDiffLoadError(path, err);
+      return null;
+    });
+  }
 
   function pierreDisplayOptions() {
     return Object.assign(window.crit.pierreAdapter.displayOptions(getSetting), {
@@ -12171,9 +12205,9 @@
         applyHideResolved();
         renderStoryRail();
         updateStoryMarkButton(page);
-      }).catch(function () {
+      }).catch(function (err) {
         const emptyEl = section.querySelector('.crit-story-file-group__empty');
-        if (emptyEl) emptyEl.textContent = 'Failed to load diff.';
+        if (emptyEl) emptyEl.textContent = err && err.name === 'DiffLoadError' ? err.message : 'Failed to load diff.';
       });
     }
 
