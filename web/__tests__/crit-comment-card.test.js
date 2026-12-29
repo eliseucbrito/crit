@@ -277,3 +277,13 @@ test('clicking a quick reply posts the configured reply and disables the button 
   assert.equal(btn.disabled, true);
   assert.deepEqual(calls, [['q4', 'a.go', 'Accepted']]);
 });
+
+test('a rejected quick reply re-enables the button', async () => {
+  const comment = { id: 'q5', body: 'x', author: 'ponytail-bot', created_at: '2024-01-01T00:00:00Z' };
+  const out = card.buildCommentCard(comment, 'a.go', { deps: quickReplyDeps({ postQuickReply: () => Promise.reject(new Error('boom')) }) });
+  const btn = findByClass(out.actions, 'quick-reply-btn')[0];
+  btn.listeners.click({ stopPropagation() {} });
+  assert.equal(btn.disabled, true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(btn.disabled, false);
+});

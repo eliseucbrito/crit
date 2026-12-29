@@ -79,6 +79,23 @@
     });
   }
 
+  // quickReplyRequest — the fetch URL and init for posting a quick reply: the
+  // same endpoints the reply form uses (file comment vs review-level comment).
+  function quickReplyRequest(comment, filePath, body, author) {
+    var payload = { body: body };
+    if (author) payload.author = author;
+    return {
+      url: filePath
+        ? '/api/comment/' + comment.id + '/replies?path=' + encodeURIComponent(filePath)
+        : '/api/review-comment/' + comment.id + '/replies',
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    };
+  }
+
   // formKeyFor — convention-based form-key for edit/reply/etc. forms keyed by
   // comment id. Used by the shared comment-card / comment-form modules and by
   // live-mode mounts so both controllers produce matching keys.
@@ -136,6 +153,7 @@
     authorColorIndex: authorColorIndex,
     authorName: authorName,
     quickRepliesFor: quickRepliesFor,
+    quickReplyRequest: quickReplyRequest,
     suggestionOriginalLines: suggestionOriginalLines,
     AUTHOR_COLOR_COUNT: AUTHOR_COLOR_COUNT,
     BTN_CLASS: BTN_CLASS,
