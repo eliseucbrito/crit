@@ -11,6 +11,7 @@ type (
 	Session         = session.Session
 	RoundSnapshot   = session.RoundSnapshot
 	Config          = config.Config
+	QuickReply      = config.QuickReply
 	Focus           = session.Focus
 	Comment         = session.Comment
 	Reply           = session.Reply

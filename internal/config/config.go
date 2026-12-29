@@ -21,6 +21,15 @@ const DefaultShareURL = "https://crit.md"
 
 const defaultShareURL = DefaultShareURL
 
+// QuickReply is a one-click reply button shown on comments written by one of
+// Authors. OnlyUnreplied hides it once anyone else has replied to the comment.
+type QuickReply struct {
+	Authors       []string `json:"authors"`
+	Label         string   `json:"label"`
+	Reply         string   `json:"reply"`
+	OnlyUnreplied bool     `json:"only_unreplied"`
+}
+
 // Config holds all configuration values from config files.
 type Config struct {
 	Port               PortRange     `json:"port,omitzero"`
@@ -37,6 +46,9 @@ type Config struct {
 	BaseBranch         string        `json:"base_branch,omitempty"`
 	IgnorePatterns     []string      `json:"ignore_patterns,omitempty"`
 	AutoViewedPatterns []string      `json:"auto_viewed_patterns,omitempty"`
+	// QuickReplies adds one-click reply buttons to comments by the listed
+	// authors. Global and project entries are unioned.
+	QuickReplies []QuickReply `json:"quick_replies,omitempty"`
 	// DefaultMarkdownView selects the initial view for files that support
 	// document view (markdown with the Document/Diff toggle) in git mode.
 	// Allowed values: "diff" | "document". Empty (unset) keeps today's
@@ -201,6 +213,7 @@ func defaultConfig() generatedConfig {
 			".crit/",
 		},
 		AutoViewedPatterns:  []string{},
+		QuickReplies:        []QuickReply{},
 		DefaultMarkdownView: "",
 		RemoteImages:        []string{},
 		AgentCmd:            "",
@@ -237,6 +250,7 @@ type generatedConfig struct {
 	BaseBranch          string        `json:"base_branch"`
 	IgnorePatterns      []string      `json:"ignore_patterns"`
 	AutoViewedPatterns  []string      `json:"auto_viewed_patterns"`
+	QuickReplies        []QuickReply  `json:"quick_replies"`
 	DefaultMarkdownView string        `json:"default_markdown_view"`
 	RemoteImages        []string      `json:"remote_images"`
 	NoIntegrationCheck  bool          `json:"no_integration_check"`
@@ -415,6 +429,7 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	merged.IgnorePatterns = append(merged.IgnorePatterns, project.IgnorePatterns...)
 	// Union auto-viewed patterns (global + project both apply)
 	merged.AutoViewedPatterns = append(merged.AutoViewedPatterns, project.AutoViewedPatterns...)
+	merged.QuickReplies = append(merged.QuickReplies, project.QuickReplies...)
 	// Scalar override (not unioned): a non-empty project value wins via
 	// preferProjectString. Empty keeps today's behavior (diff in git mode).
 	merged.DefaultMarkdownView = preferProjectString(project.DefaultMarkdownView, merged.DefaultMarkdownView)
