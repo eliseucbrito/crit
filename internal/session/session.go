@@ -268,8 +268,7 @@ type FileEntry struct {
 	Lazy bool `json:"-"`
 	// loadMu serializes loads. A failed load leaves Lazy=true and is not
 	// cached, so the next request retries (e.g. a SHA that was not fetched yet).
-	loadMu  sync.Mutex
-	loadErr error // error from the last load attempt, if any
+	loadMu sync.Mutex
 
 	// Stats for lazy files (populated from git diff --numstat)
 	LazyAdditions int `json:"-"`
@@ -400,8 +399,7 @@ func (fe *FileEntry) loadLazy(s *Session, load func() error) error {
 	if !s.isLazy(fe) {
 		return nil // another caller finished the load while we waited
 	}
-	fe.loadErr = load()
-	return fe.loadErr
+	return load()
 }
 
 func (fe *FileEntry) loadFromWorkingTree(s *Session, repoRoot, baseRef string, v vcs.VCS) error {
