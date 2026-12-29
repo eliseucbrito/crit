@@ -6885,17 +6885,9 @@
 
   // Posts a configured quick reply through the same endpoint as the reply form.
   async function postQuickReply(comment, filePath, body) {
-    const payload = { body: body };
-    if (configAuthor) payload.author = configAuthor;
-    const url = filePath
-      ? '/api/comment/' + comment.id + '/replies?path=' + enc(filePath)
-      : '/api/review-comment/' + comment.id + '/replies';
+    const req = window.crit.commentCardHelpers.quickReplyRequest(comment, filePath, body, configAuthor);
     try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      const res = await fetch(req.url, req.init);
       if (!res.ok) throw new Error('Server returned ' + res.status);
     } catch (err) {
       console.error('Failed to add quick reply:', err);

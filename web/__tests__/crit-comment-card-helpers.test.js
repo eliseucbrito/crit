@@ -138,3 +138,17 @@ test('quickRepliesFor tolerates missing or malformed rules', () => {
   assert.deepEqual(helpers.quickRepliesFor({ author: 'a' }, undefined), []);
   assert.deepEqual(helpers.quickRepliesFor({ author: 'a' }, [{ label: 'x', reply: 'y' }]), []);
 });
+
+test('quickReplyRequest targets the file comment replies endpoint', () => {
+  const req = helpers.quickReplyRequest({ id: 'c1' }, 'src/a b.go', 'Accepted', 'Eliseu');
+  assert.equal(req.url, '/api/comment/c1/replies?path=src%2Fa%20b.go');
+  assert.equal(req.init.method, 'POST');
+  assert.equal(req.init.headers['Content-Type'], 'application/json');
+  assert.deepEqual(JSON.parse(req.init.body), { body: 'Accepted', author: 'Eliseu' });
+});
+
+test('quickReplyRequest targets the review comment endpoint when there is no file', () => {
+  const req = helpers.quickReplyRequest({ id: 'r1' }, '', 'Accepted', '');
+  assert.equal(req.url, '/api/review-comment/r1/replies');
+  assert.deepEqual(JSON.parse(req.init.body), { body: 'Accepted' });
+});
