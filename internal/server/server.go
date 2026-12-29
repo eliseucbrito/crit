@@ -1944,6 +1944,12 @@ func (s *Server) handleFileDiff(w http.ResponseWriter, r *http.Request) {
 	}
 	scope := r.URL.Query().Get("scope")
 	ignoreWS := r.URL.Query().Get("w") == "1"
+	// A failed range diff is an error, not an empty diff: the client must not
+	// render it as "no longer in the diff", and the next request retries.
+	if err := s.session.Load().EnsureRangeFileLoaded(path); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
 	snapshot, ok := s.session.Load().GetFileDiffSnapshotScoped(path, scope, commit, ignoreWS)
 	if !ok {
 		http.Error(w, "File not found", http.StatusNotFound)
