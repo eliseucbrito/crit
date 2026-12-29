@@ -233,3 +233,11 @@ test('GitLab badge renders when comment.gitlab_note_id is set', () => {
   assert.equal(badges[0].textContent, 'GitLab');
   assert.equal(badges[0].attrs['aria-label'], 'Synced from GitLab');
 });
+
+test('header badge uses deps.authorName for a comment with a blank author', () => {
+  const deps = Object.assign(baseDeps(), { authorName: (e) => e.author || 'owner' });
+  const out = card.buildCommentCard({ id: 'n1', body: 'x', author: '', created_at: '2024-01-01T00:00:00Z' }, '', { deps });
+  const badges = findByClass(out.card, 'comment-author-badge');
+  assert.equal(badges.length, 1);
+  assert.equal(badges[0].textContent, '@owner');
+});

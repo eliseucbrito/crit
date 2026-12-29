@@ -118,3 +118,17 @@ test('suggestionOriginalLines skips file-level and old-side comments', () => {
   assert.equal(helpers.suggestionOriginalLines({ start_line: 0, end_line: 0, anchor: 'x' }, 'x'), undefined);
   assert.equal(helpers.suggestionOriginalLines({ start_line: 1, end_line: 1, side: 'old', anchor: 'x' }, 'x'), undefined);
 });
+
+test('authorName prefers the entity author', () => {
+  assert.equal(helpers.authorName({ author: 'ana' }, 'Eliseu'), 'ana');
+});
+
+test('authorName falls back to the configured author for a blank author', () => {
+  assert.equal(helpers.authorName({ author: '' }, 'Eliseu'), 'Eliseu');
+  assert.equal(helpers.authorName({}, 'Eliseu'), 'Eliseu');
+});
+
+test('authorName falls back to "owner" when nothing is configured', () => {
+  assert.equal(helpers.authorName({ author: '' }, ''), 'owner');
+  assert.equal(helpers.authorName({}, undefined), 'owner');
+});

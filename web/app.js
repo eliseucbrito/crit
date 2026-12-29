@@ -6034,6 +6034,7 @@
       commentMd: commentMd,
       formatTime: formatTime,
       authorColorIndex: authorColorIndex,
+      authorName: function (entity) { return window.crit.commentCardHelpers.authorName(entity, configAuthor); },
       getReviewRound: function () { return session && session.review_round; },
       getAgentName: function () { return agentName; },
       buildCommentEnv: buildCommentEnv,
@@ -6105,12 +6106,11 @@
 
       const replyMeta = document.createElement('div');
       replyMeta.className = 'reply-meta';
-      if (reply.author) {
-        const replyAuthorBadge = document.createElement('span');
-        replyAuthorBadge.className = 'comment-author-badge author-color-' + authorColorIndex(reply.author);
-        replyAuthorBadge.textContent = '@' + reply.author;
-        window.crit.commentCard.appendAuthor(replyMeta, reply, replyAuthorBadge, '@');
-      }
+      const replyAuthor = window.crit.commentCardHelpers.authorName(reply, configAuthor);
+      const replyAuthorBadge = document.createElement('span');
+      replyAuthorBadge.className = 'comment-author-badge author-color-' + authorColorIndex(replyAuthor);
+      replyAuthorBadge.textContent = '@' + replyAuthor;
+      window.crit.commentCard.appendAuthor(replyMeta, reply, replyAuthorBadge, '@');
       const replyTime = document.createElement('span');
       replyTime.className = 'reply-time';
       replyTime.textContent = formatTime(reply.created_at);
