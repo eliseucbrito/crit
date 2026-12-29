@@ -5,13 +5,13 @@
   function createLoader(options) {
     let generation = 0;
     const pending = new Map();
-    // Paths whose load failed. Hydration asks again on every scroll frame, so
-    // a failing file would hit the server nonstop; it resolves null until a
-    // reload, scope change or forget() clears the set.
-    const failed = new Set();
-    function forget() { failed.clear(); }
+    // Files whose load failed. Hydration asks again on every scroll frame, so
+    // a failing file would hit the server nonstop; it resolves null until
+    // invalidate() or a reload replaces the file object (keyed by object, so
+    // a failure that lands mid-reload cannot block the fresh placeholder).
+    let failed = new WeakSet();
     function invalidate() {
-      forget();
+      failed = new WeakSet();
       generation++;
       pending.forEach(entry => entry.controller.abort());
       pending.clear();
@@ -19,7 +19,7 @@
     function load(path) {
       const file = options.getFile(path);
       if (!file || !file.lazy) return Promise.resolve(file);
-      if (failed.has(path)) return Promise.resolve(null);
+      if (failed.has(file)) return Promise.resolve(null);
       const existing = pending.get(path);
       if (existing && existing.file === file) return existing.promise;
       if (existing) existing.controller.abort();
@@ -33,7 +33,7 @@
         return file;
       }).catch(error => {
         if (entry.controller.signal.aborted || error.name === 'AbortError') return null;
-        if (entry.generation === generation) failed.add(path);
+        if (entry.generation === generation) failed.add(file);
         throw error;
       }).finally(() => {
         if (pending.get(path) === entry) pending.delete(path);
@@ -41,7 +41,7 @@
       pending.set(path, entry);
       return entry.promise;
     }
-    return { load, invalidate, forget };
+    return { load, invalidate };
   }
 
   function createWorkerController(options) {

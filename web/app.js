@@ -843,21 +843,22 @@
   function loadEagerOrPlaceholder(fi, scope) {
     return loadSingleFile(fi, scope).catch(function(err) {
       if (!err || err.name !== 'DiffLoadError') throw err;
-      showDiffLoadError(fi.path, err);
-      return lazyPlaceholder(fi, null);
+      const placeholder = lazyPlaceholder(fi, null);
+      showDiffLoadError(placeholder, err);
+      return placeholder;
     });
   }
 
-  // One toast per file until its diff loads, so retries on scroll stay quiet.
-  const diffLoadErrorShown = new Set();
-  function showDiffLoadError(filePath, err) {
-    if (diffLoadErrorShown.has(filePath)) return;
-    diffLoadErrorShown.add(filePath);
-    window.crit.shared.showToast(filePath + ': ' + err.message, { kind: 'error' });
+  // One toast per file object until its diff loads. A reload builds new file
+  // objects, so a repeat failure after it is reported again.
+  const diffLoadErrorShown = new WeakSet();
+  function showDiffLoadError(file, err) {
+    if (diffLoadErrorShown.has(file)) return;
+    diffLoadErrorShown.add(file);
+    window.crit.shared.showToast(file.path + ': ' + err.message, { kind: 'error' });
   }
 
   async function loadAllFileData(fileInfos, scope) {
-    pierreLoader.forget(); // a reload gives failed diffs another chance
     const hasLazy = fileInfos.some(function(fi, i) { return !loadsEagerly(fi, i); });
 
     if (!hasLazy) {
@@ -2642,12 +2643,13 @@
     },
   });
   function loadPierreFile(path) {
+    const requested = getFileByPath(path);
     return pierreLoader.load(path).then(function(file) {
-      diffLoadErrorShown.delete(path);
+      if (requested) diffLoadErrorShown.delete(requested);
       return file;
     }, function(err) {
       if (!err || err.name !== 'DiffLoadError') throw err;
-      showDiffLoadError(path, err);
+      if (requested) showDiffLoadError(requested, err);
       return null;
     });
   }
