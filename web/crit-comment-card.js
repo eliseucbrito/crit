@@ -11,6 +11,8 @@
 //   commentMd          — markdown-it instance with .render(body, env)
 //   formatTime(iso)    — short time string for the header timestamp
 //   authorColorIndex(name) — int 0..N for the author colour swatch
+//   authorName(entity)     — name for the header badge (optional; defaults to
+//                            entity.author, no badge when blank)
 //   getReviewRound()   — current session.review_round (number)
 //   getAgentName()     — current agent name string (for pending @author)
 //   buildCommentEnv(comment, filePath) — env object passed to commentMd.render
@@ -47,6 +49,7 @@
     var commentMd = deps.commentMd;
     var formatTime = deps.formatTime || function () { return ''; };
     var authorColorIndex = deps.authorColorIndex || function () { return 0; };
+    var authorName = deps.authorName || function (e) { return e.author || ''; };
     var getReviewRound = deps.getReviewRound || function () { return 0; };
     var getAgentName = deps.getAgentName || function () { return 'agent'; };
     var buildCommentEnv = deps.buildCommentEnv || function () { return undefined; };
@@ -97,10 +100,11 @@
     var headerLeft = document.createElement('div');
     headerLeft.className = 'comment-header-left';
     headerLeft.prepend(collapseBtn);
-    if (comment.author) {
+    var commentAuthor = authorName(comment);
+    if (commentAuthor) {
       var authorBadge = document.createElement('span');
-      authorBadge.className = 'comment-author-badge author-color-' + authorColorIndex(comment.author);
-      authorBadge.textContent = '@' + comment.author;
+      authorBadge.className = 'comment-author-badge author-color-' + authorColorIndex(commentAuthor);
+      authorBadge.textContent = '@' + commentAuthor;
       appendAuthor(headerLeft, comment, authorBadge, '@');
     }
     if (comment.review_round >= 1) {

@@ -60,6 +60,13 @@
     return Math.abs(hash) % AUTHOR_COLOR_COUNT;
   }
 
+  // authorName — the name shown on a comment or reply. A blank author (the
+  // local reviewer's own entries) falls back to the configured author, then
+  // to "owner", so every entry in a thread carries a name.
+  function authorName(entity, configAuthor) {
+    return (entity && entity.author) || configAuthor || 'owner';
+  }
+
   // formKeyFor — convention-based form-key for edit/reply/etc. forms keyed by
   // comment id. Used by the shared comment-card / comment-form modules and by
   // live-mode mounts so both controllers produce matching keys.
@@ -115,6 +122,7 @@
     formatTime: formatTime,
     formKeyFor: formKeyFor,
     authorColorIndex: authorColorIndex,
+    authorName: authorName,
     suggestionOriginalLines: suggestionOriginalLines,
     AUTHOR_COLOR_COUNT: AUTHOR_COLOR_COUNT,
     BTN_CLASS: BTN_CLASS,
