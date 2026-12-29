@@ -857,6 +857,7 @@
   }
 
   async function loadAllFileData(fileInfos, scope) {
+    pierreLoader.forget(); // a reload gives failed diffs another chance
     const hasLazy = fileInfos.some(function(fi, i) { return !loadsEagerly(fi, i); });
 
     if (!hasLazy) {
