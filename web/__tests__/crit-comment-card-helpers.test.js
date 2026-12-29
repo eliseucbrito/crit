@@ -123,14 +123,10 @@ test('authorName prefers the entity author', () => {
   assert.equal(helpers.authorName({ author: 'ana' }, 'Eliseu'), 'ana');
 });
 
-test('authorName falls back to the configured author for a blank author', () => {
-  assert.equal(helpers.authorName({ author: '' }, 'Eliseu'), 'Eliseu');
-  assert.equal(helpers.authorName({}, 'Eliseu'), 'Eliseu');
-});
-
-test('authorName falls back to "owner" when nothing is configured', () => {
-  assert.equal(helpers.authorName({ author: '' }, ''), 'owner');
-  assert.equal(helpers.authorName({}, undefined), 'owner');
+test('authorName shows "owner" for a blank author, whatever the configured author', () => {
+  assert.equal(helpers.authorName({ author: '' }, 'Eliseu'), 'owner');
+  assert.equal(helpers.authorName({}, 'Eliseu'), 'owner');
+  assert.equal(helpers.authorName({ author: '' }), 'owner');
 });
 
 test('quickRepliesFor matches comments by author', () => {
