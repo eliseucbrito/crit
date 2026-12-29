@@ -1339,8 +1339,22 @@
     finishBtn.disabled = finishBtn.getAttribute('aria-busy') === 'true';
   }
 
+  // readDiffResponse parses a /api/file/diff response. A 5xx means the server
+  // could not generate the diff, which must not be read as "no hunks": it
+  // throws a DiffLoadError whose message is ready to show the user. Other
+  // non-2xx answers keep the empty-diff fallback.
+  async function readDiffResponse(res) {
+    if (res.ok) return res.json();
+    if (res.status < 500) return { hunks: [] };
+    const detail = (await res.text().catch(function () { return ''; })).trim();
+    const err = new Error('Could not generate the diff for this file' + (detail ? ': ' + detail : '') + '. Try reloading.');
+    err.name = 'DiffLoadError';
+    throw err;
+  }
+
   window.crit = window.crit || {};
   window.crit.shared = {
+    readDiffResponse,
     pathCompare,
     escapeHTML,
     copyText,
