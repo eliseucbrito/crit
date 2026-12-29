@@ -265,9 +265,11 @@ type FileEntry struct {
 	// Call ensureLoaded() before accessing them. Only used when >lazyFileThreshold files.
 	// Content, FileHash, DiffHunks and Lazy are published together under
 	// Session.mu (see finishLoad), so readers must hold that lock.
-	Lazy     bool      `json:"-"`
-	loadOnce sync.Once // guards one-time loading of content + diffs
-	loadErr  error     // error from loading, if any
+	Lazy bool `json:"-"`
+	// loadMu serializes loads. A failed load leaves Lazy=true and is not
+	// cached, so the next request retries (e.g. a SHA that was not fetched yet).
+	loadMu  sync.Mutex
+	loadErr error // error from the last load attempt, if any
 
 	// Stats for lazy files (populated from git diff --numstat)
 	LazyAdditions int `json:"-"`
@@ -343,6 +345,20 @@ func (s *Session) ensureFileLoaded(f *FileEntry) error {
 	return f.ensureLoaded(s, repoRoot, baseRef, vc)
 }
 
+// EnsureRangeFileLoaded loads a lazy file in range focus and returns the load
+// error, so callers can tell a failed diff from an empty one. It is a no-op
+// for unknown paths, already-loaded files and non-range sessions.
+func (s *Session) EnsureRangeFileLoaded(path string) error {
+	s.mu.RLock()
+	f := s.fileByPathLocked(path)
+	inRange := s.Focus.Kind == FocusRange
+	s.mu.RUnlock()
+	if f == nil || !inRange {
+		return nil
+	}
+	return s.ensureFileLoaded(f)
+}
+
 // isLazy reads fe.Lazy under s.mu so the check is ordered against the publish
 // in finishLoad.
 func (s *Session) isLazy(fe *FileEntry) bool {
@@ -370,84 +386,94 @@ func (s *Session) finishLoad(fe *FileEntry, content, hash string, hunks []vcs.Di
 // The vcs parameter is used for computing diffs; pass nil to fall back to
 // the git package-level functions (backward compat for tests).
 func (fe *FileEntry) ensureLoaded(s *Session, repoRoot, baseRef string, v vcs.VCS) error {
+	return fe.loadLazy(s, func() error { return fe.loadFromWorkingTree(s, repoRoot, baseRef, v) })
+}
+
+// loadLazy runs load once at a time. A failed load is not cached: the file
+// stays Lazy so the next request retries.
+func (fe *FileEntry) loadLazy(s *Session, load func() error) error {
 	if !s.isLazy(fe) {
 		return nil
 	}
-	fe.loadOnce.Do(func() {
-		var content, hash string
-		var hunks []vcs.DiffHunk
-
-		if fe.Status != "deleted" {
-			data, err := os.ReadFile(fe.AbsPath)
-			if err != nil {
-				fe.loadErr = fmt.Errorf("reading %s: %w", fe.Path, err)
-				return
-			}
-			content = string(data)
-			hash = fileHash(data)
-
-			if fe.Status == "added" || fe.Status == "untracked" {
-				hunks = vcs.FileDiffUnifiedNewFile(content)
-			} else {
-				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-				defer cancel()
-				hunks = fe.diffHunks(ctx, repoRoot, baseRef, v)
-			}
-		}
-
-		s.finishLoad(fe, content, hash, hunks)
-	})
+	fe.loadMu.Lock()
+	defer fe.loadMu.Unlock()
+	if !s.isLazy(fe) {
+		return nil // another caller finished the load while we waited
+	}
+	fe.loadErr = load()
 	return fe.loadErr
+}
+
+func (fe *FileEntry) loadFromWorkingTree(s *Session, repoRoot, baseRef string, v vcs.VCS) error {
+	var content, hash string
+	var hunks []vcs.DiffHunk
+
+	if fe.Status != "deleted" {
+		data, err := os.ReadFile(fe.AbsPath)
+		if err != nil {
+			return fmt.Errorf("reading %s: %w", fe.Path, err)
+		}
+		content = string(data)
+		hash = fileHash(data)
+
+		if fe.Status == "added" || fe.Status == "untracked" {
+			hunks = vcs.FileDiffUnifiedNewFile(content)
+		} else {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			hunks = fe.diffHunks(ctx, repoRoot, baseRef, v)
+		}
+	}
+
+	s.finishLoad(fe, content, hash, hunks)
+	return nil
 }
 
 // ensureLoadedAtRange loads a lazy file from a fixed (BaseSHA, HeadSHA) range.
 func (fe *FileEntry) ensureLoadedAtRange(s *Session, focus Focus, repoRoot string, v vcs.VCS) error {
-	if !s.isLazy(fe) {
-		return nil
+	return fe.loadLazy(s, func() error { return fe.loadFromRange(s, focus, repoRoot, v) })
+}
+
+func (fe *FileEntry) loadFromRange(s *Session, focus Focus, repoRoot string, v vcs.VCS) error {
+	var content, hash string
+
+	if fe.Status != "deleted" {
+		data, err := s.readFileAtSHAForFocus(focus, focus.HeadSHA, fe.Path)
+		if err != nil {
+			return fmt.Errorf("reading %s at %s: %w", fe.Path, focus.HeadSHA, err)
+		}
+		if data == nil && s.RemoteFiles {
+			// Remote fetch returning nil means the file really isn't present
+			// at this SHA; treat it as a load error. (The eager path treats
+			// remote nil as empty content too; aligning that is left for a
+			// follow-up because this PR is about local submodule gitlinks.)
+			return fmt.Errorf("reading %s at %s: not found", fe.Path, focus.HeadSHA)
+		}
+		// nil data from local git means the path is not a blob at this SHA
+		// (e.g. a submodule gitlink). Treat it as empty content, matching the
+		// eager-load path in buildFilesForFocus for local reads.
+		content = string(data)
+		hash = fileHash(data)
 	}
-	fe.loadOnce.Do(func() {
-		var content, hash string
 
-		if fe.Status != "deleted" {
-			data, err := s.readFileAtSHAForFocus(focus, focus.HeadSHA, fe.Path)
-			if err != nil {
-				fe.loadErr = fmt.Errorf("reading %s at %s: %w", fe.Path, focus.HeadSHA, err)
-				return
-			}
-			if data == nil && s.RemoteFiles {
-				// Remote fetch returning nil means the file really isn't present
-				// at this SHA; treat it as a load error. (The eager path treats
-				// remote nil as empty content too; aligning that is left for a
-				// follow-up because this PR is about local submodule gitlinks.)
-				fe.loadErr = fmt.Errorf("reading %s at %s: not found", fe.Path, focus.HeadSHA)
-				return
-			}
-			// nil data from local git means the path is not a blob at this SHA
-			// (e.g. a submodule gitlink). Treat it as empty content, matching the
-			// eager-load path in buildFilesForFocus for local reads.
-			content = string(data)
-			hash = fileHash(data)
+	var hunks []vcs.DiffHunk
+	switch {
+	case fe.Status == "added" || fe.Status == "untracked":
+		hunks = vcs.FileDiffUnifiedNewFile(content)
+	case v == nil:
+		return fmt.Errorf("range lazy load requires VCS for %s", fe.Path)
+	default:
+		h, err := v.FileDiffBetweenSHAs(fe.Path, fe.OldPath, focus.DiffBaseSHA(), focus.HeadSHA, repoRoot, false)
+		if err != nil {
+			// Leaving the file Lazy (instead of caching empty hunks) lets the
+			// next request retry, e.g. once a fetch has brought in the SHA.
+			return fmt.Errorf("range diff for %s: %w", fe.Path, err)
 		}
+		hunks = h
+	}
 
-		var hunks []vcs.DiffHunk
-		switch {
-		case fe.Status == "added" || fe.Status == "untracked":
-			hunks = vcs.FileDiffUnifiedNewFile(content)
-		case v == nil:
-			fe.loadErr = fmt.Errorf("range lazy load requires VCS for %s", fe.Path)
-			return
-		default:
-			h, err := v.FileDiffBetweenSHAs(fe.Path, fe.OldPath, focus.DiffBaseSHA(), focus.HeadSHA, repoRoot, false)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "Warning: range diff failed for %s: %v\n", fe.Path, err)
-			} else {
-				hunks = h
-			}
-		}
-
-		s.finishLoad(fe, content, hash, hunks)
-	})
-	return fe.loadErr
+	s.finishLoad(fe, content, hash, hunks)
+	return nil
 }
 
 // diffHunks computes diff hunks via the vcs.VCS interface or git package-level fallback.
