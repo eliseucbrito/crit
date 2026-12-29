@@ -241,3 +241,39 @@ test('header badge uses deps.authorName for a comment with a blank author', () =
   assert.equal(badges.length, 1);
   assert.equal(badges[0].textContent, '@owner');
 });
+
+function quickReplyDeps(extra) {
+  return Object.assign(baseDeps(), {
+    postQuickReply: () => Promise.resolve(),
+    quickRepliesFor: (c) => (c.author === 'ponytail-bot' && !(c.replies || []).length ? [{ label: 'Aprovar', reply: 'Accepted' }] : []),
+  }, extra);
+}
+
+test('quick reply button renders as a labelled real button for matching comments', () => {
+  const out = card.buildCommentCard({ id: 'q1', body: 'x', author: 'ponytail-bot', created_at: '2024-01-01T00:00:00Z' }, 'a.go', { deps: quickReplyDeps() });
+  const btns = findByClass(out.actions, 'quick-reply-btn');
+  assert.equal(btns.length, 1);
+  assert.equal(btns[0].type, 'button');
+  assert.equal(btns[0].textContent, 'Aprovar');
+  assert.equal(btns[0].attrs['aria-label'], 'Aprovar');
+});
+
+test('quick reply button is absent when no rule matches', () => {
+  const out = card.buildCommentCard({ id: 'q2', body: 'x', author: 'ana', created_at: '2024-01-01T00:00:00Z' }, 'a.go', { deps: quickReplyDeps() });
+  assert.equal(findByClass(out.actions, 'quick-reply-btn').length, 0);
+});
+
+test('quick reply button is absent without the dep (live mode, tests)', () => {
+  const out = card.buildCommentCard({ id: 'q3', body: 'x', author: 'ponytail-bot', created_at: '2024-01-01T00:00:00Z' }, 'a.go', { deps: baseDeps() });
+  assert.equal(findByClass(out.actions, 'quick-reply-btn').length, 0);
+});
+
+test('clicking a quick reply posts the configured reply and disables the button meanwhile', async () => {
+  const calls = [];
+  const comment = { id: 'q4', body: 'x', author: 'ponytail-bot', created_at: '2024-01-01T00:00:00Z' };
+  const out = card.buildCommentCard(comment, 'a.go', { deps: quickReplyDeps({ postQuickReply: (c, p, text) => { calls.push([c.id, p, text]); return Promise.resolve(); } }) });
+  const btn = findByClass(out.actions, 'quick-reply-btn')[0];
+  btn.listeners.click({ stopPropagation() {} });
+  assert.equal(btn.disabled, true);
+  assert.deepEqual(calls, [['q4', 'a.go', 'Accepted']]);
+});

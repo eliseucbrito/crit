@@ -20,6 +20,10 @@
 //   createReplyInput(commentId, filePath) — returns the reply <form>
 //   iconChevron        — inline SVG string for the collapse chevron
 //
+// Optional deps for quick-reply buttons (both required for buttons to render):
+//   quickRepliesFor(comment)               — rules [{label, reply}] that apply
+//   postQuickReply(comment, filePath, text) — posts the reply; returns a Promise
+//
 // Optional callbacks (already inverted in steps 1–3):
 //   isPendingAgentRequest(id)    — defaults to () => false
 //   getCollapseOverride(id)      — defaults to () => undefined
@@ -160,6 +164,26 @@
 
     var actions = document.createElement('div');
     actions.className = 'comment-actions';
+
+    // Quick replies (config quick_replies): one-click reply buttons. Only the
+    // app wires these deps; live mode and tests render no buttons.
+    if (typeof deps.quickRepliesFor === 'function' && typeof deps.postQuickReply === 'function' && !comment.resolved) {
+      deps.quickRepliesFor(comment).forEach(function (rule) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'quick-reply-btn';
+        btn.textContent = rule.label;
+        btn.setAttribute('aria-label', rule.label);
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          btn.disabled = true;
+          // Success re-renders the card; on failure let the user retry.
+          Promise.resolve(deps.postQuickReply(comment, filePath || '', rule.reply))
+            .catch(function () { btn.disabled = false; });
+        });
+        actions.appendChild(btn);
+      });
+    }
 
     header.appendChild(headerLeft);
     header.appendChild(actions);

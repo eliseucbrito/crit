@@ -567,6 +567,7 @@
   let shareURL = '';       // read by the tip-rotation block; share flow gets its own copy
   let authUserName = '';   // read by the tip-rotation block; share flow gets its own copy
   let configAuthor = '';
+  let quickReplies = [];  // config quick_replies: one-click reply buttons
   let autoViewedPatterns = [];  // config auto_viewed_patterns; applied once per launch (issue #658)
   let serverViewed = {};  // path -> mark saved in the review file
   let serverViewedLoaded = false;
@@ -1340,6 +1341,7 @@
     defaultMarkdownView = configRes.default_markdown_view === 'document' ? 'document' : '';
     authUserName = configRes.auth_user_name || '';
     configAuthor = configRes.author || '';
+    quickReplies = Array.isArray(configRes.quick_replies) ? configRes.quick_replies : [];
     agentEnabled = configRes.agent_cmd_enabled || false;
     agentName = configRes.agent_name || 'agent';
 
@@ -6035,6 +6037,8 @@
       formatTime: formatTime,
       authorColorIndex: authorColorIndex,
       authorName: function (entity) { return window.crit.commentCardHelpers.authorName(entity, configAuthor); },
+      quickRepliesFor: function (c) { return window.crit.commentCardHelpers.quickRepliesFor(c, quickReplies); },
+      postQuickReply: postQuickReply,
       getReviewRound: function () { return session && session.review_round; },
       getAgentName: function () { return agentName; },
       buildCommentEnv: buildCommentEnv,
@@ -6877,6 +6881,29 @@
     return filePath
       ? '/api/comment/' + commentId + '/replies/' + replyId + '?path=' + enc(filePath)
       : '/api/review-comment/' + commentId + '/replies/' + replyId;
+  }
+
+  // Posts a configured quick reply through the same endpoint as the reply form.
+  async function postQuickReply(comment, filePath, body) {
+    const payload = { body: body };
+    if (configAuthor) payload.author = configAuthor;
+    const url = filePath
+      ? '/api/comment/' + comment.id + '/replies?path=' + enc(filePath)
+      : '/api/review-comment/' + comment.id + '/replies';
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error('Server returned ' + res.status);
+    } catch (err) {
+      console.error('Failed to add quick reply:', err);
+      showMiniToast('Failed to save reply');
+      throw err;
+    }
+    userActedThisRound = true;
+    await refreshAfterReplyChange(filePath);
   }
 
   async function refreshAfterReplyChange(filePath) {
